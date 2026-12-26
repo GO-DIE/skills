@@ -12,6 +12,6 @@ each skill lives in `skills/<name>/` with a `SKILL.md`.
 ## Install
 
 ```bash
-npx skills add GO-DIE/my-skills -g          # interactive pick
-npx skills add GO-DIE/my-skills -g -s skill-manager   # specific skill
+npx skills add GO-DIE/skills -g          # interactive pick
+npx skills add GO-DIE/skills -g -s skill-manager   # specific skill
 ```
