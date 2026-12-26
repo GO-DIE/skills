@@ -1,4 +1,4 @@
-# my-skills
+# skills
 
 Personal agent skills, public. Structured per the Agent Skills ecosystem convention:
 each skill lives in `skills/<name>/` with a `SKILL.md`.
