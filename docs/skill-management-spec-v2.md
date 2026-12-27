@@ -268,14 +268,19 @@ lifecycle 机制（范例：superpowers × dsh，[D3][D4]）。
 
 ## 第四部分 · 所有权分层
 
-| Tier | 范围 | 治理 |
-|---|---|---|
-| T1 受管 | canonical 目录式实体 | 全权管理：唯一实体、分发、升级路由、卸载 |
-| T2 厂商 runtime 托管 | ego-browser 类（实体在 App 包内） | 实体不搬迁；canonical 放外链软链登记；卸载只摘链。**链法规则**：harness 目录的引用必须指向 canonical（汇聚点），禁止直链厂商路径绕过 canonical——否则 canonical 失去"全机唯一汇聚入口"意义，盘点与卸载对不上账 |
-| T3 插件市场 | Claude plugins、superpowers-as-plugin | 官方插件通道安装；登记生效程度与对称卸载命令；内部不管辖。自建桥接件只许引用 canonical 路径，不得复制内容 |
-| T4 harness 自管 | hermes 策展、codex `.system`、平台同步 | 只观察：**survey 盘点必须列入**（标注 tier=T4），除此之外零操作 |
+**tier 按生命周期所有权划分，与实体位置正交**——位置不变量（单一权威实体）
+只约束 T1 与"T2 位置在 canonical"的部分；治理方式由所有权决定，不由位置决定。
 
----
+| Tier | 所有权 | 位置形态 | 治理 |
+|---|---|---|---|
+| T1 规范全权 | 本规范（CLI 通道 + manual-local） | 必须在 canonical | 全权管理：唯一实体、分发、升级路由、卸载 |
+| T2 厂商生命周期 | 厂商通道（bsk / orca / ego / 插件市场） | **两种皆合法**：在 canonical 内（browser-skill、orca-cli、orchestration）或在厂商目录/插件缓存（ego、superpowers-as-plugin） | 升级卸载走厂商官方通道，规范只登记+引用+分发引用；**带厂商哈希账的实体（`.bsk-source` 类）禁止手改**——手改即腐，厂商升级会停摆或覆盖；官方插件通道安装的走插件管理器，内部结构不管辖。自建桥接件只许引用 canonical 路径，不得复制内容 |
+| T3 harness 自管 | harness 自身（hermes 策展、codex `.system`、平台同步） | 不管辖 | 只观察：**survey 盘点必须列入**（标注 tier=T3），除此之外零操作 |
+
+**T2 链法规则**：harness 目录的引用必须指向 canonical 汇聚点（实体在 canonical
+的直接指；实体在外部的经 canonical 外链软链中转），**禁止直链厂商路径绕过
+canonical**——否则 canonical 失去"全机唯一汇聚入口"意义，survey 看不见完整图谱，
+盘点与卸载对不上账。
 
 ## 第五部分 · skillctl 命令契约
 
@@ -287,7 +292,7 @@ lifecycle 机制（范例：superpowers × dsh，[D3][D4]）。
 
 | 命令 | 职责 | 关键语义 |
 |---|---|---|
-| `survey` | 聚合扫描 T1-T4 + 生效程度，输出全机 skill 全景 | "装了什么"的唯一权威答案（M1）。**人机双模输出**：默认人类可读表，`--json` 输出结构化机器模式（tier/channel/链路矩阵/生效登记）——LLM agent 是主要消费者，输出格式不定则漂移从输出层重新渗入 |
+| `survey` | 聚合扫描 T1-T3 + 生效程度，输出全机 skill 全景 | "装了什么"的唯一权威答案（M1）。**人机双模输出**：默认人类可读表，`--json` 输出结构化机器模式（tier/channel/链路矩阵/生效登记）——LLM agent 是主要消费者，输出格式不定则漂移从输出层重新渗入 |
 | `link/unlink <skill>` | 手动维护入口（M3 降格后唯一） | 只补缺/只摘确认归属的软链。**语义警告**：unlink 只摘分发入口，**不构成卸载**（实体与 CLI 账本不动）；对 reads-canonical harness 物理无意义（入口在 canonical 本身，无链可摘）——把 unlink 当卸载用会留下实体孤儿 |
 | `reconcile <skill>` | 对照分发意图报告分歧 | 默认只报告不动作（M14）；用户确认后收敛 |
 | `adopt` | 厂商安装器装完后勘察落盘形态，归置或登记 | 执行前后快照 diff 注入点 |
@@ -300,10 +305,13 @@ lifecycle 机制（范例：superpowers × dsh，[D3][D4]）。
 
 ### 现状盘点（2026-12-27 实测 + inventory worker 核验）
 
-canonical 条目归属（inventory worker 全量核验版，修正初判）：**T1 受管 14**
-（CLI 通道）、**T2 厂商/渠道 4**（browser-skill 带 `.bsk-source`、ego-browser
-外链软链、orca-cli、orchestration——后两者实为 orca 渠道附属而非无来源）、
-**unknown 2**（grill-me、info-quality-auditor——待用户确认来源后定通道）。
+canonical 共 21 条目，归属（inventory worker 核验 + tier 正交修正版）：
+**T1 规范全权 15**（CLI 通道，lockfile 在册）、**T2 厂商生命周期-canonical 内 3**
+（browser-skill 带 `.bsk-source`；orca-cli、orchestration 为 orca 产品随附——
+`~/.agents/.orca-skill-digests/` 机制痕迹在册，**非 manual-local**：手工改它们
+会被 orca 升级整体覆盖，升级路由必须走 orca 渠道）、**T2 厂商生命周期-外部 1**
+（ego-browser 外链登记）、**unknown 2**（grill-me、info-quality-auditor——
+待用户确认来源后定通道）。
 
 inventory 暴露的四个关键事实：
 
