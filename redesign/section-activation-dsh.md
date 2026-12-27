@@ -1,3 +1,5 @@
+> **[MERGED] 本节内容已完整吸收进 docs/skill-management-spec-v2.md 的 §2.5/§2.5+，此处仅作署名原作存档，不再维护。以主文为准。**
+
 # §A 激活层细则与桥接件规范（dsh 执笔段，待合并入 final-draft）
 
 > 本节扩写 final-draft §1.5，落实 M11（激活机制出规、生效程度登记入规）与
