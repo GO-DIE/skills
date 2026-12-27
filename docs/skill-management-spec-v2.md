@@ -196,7 +196,7 @@ lifecycle 机制（范例：superpowers × dsh，[D3][D4]）。
 
 - 项目级 skill（仓库内 `.claude/skills`、`.agents/skills` 等）：随 git 仓库走，不管；
 - `.system`、`synced`、`learned`、`.` 开头目录：harness 自管，不碰；
-- **`.cc-switch/skills`（及其他已识别为非 harness 的第三方同步器目录）：不是分发目标，永不写入**——它是实锤的同步器工作目录（M5/M12 的论据来源），枚举 `~/.*/skills` 的老习惯会把它当 harness，必须点名封堵；
+- **`.cc-switch/skills`（及其他已识别为非 harness 的第三方同步器目录）：不是分发目标，永不写入**——它是实锤的同步器工作目录（M5/M12 的论据来源），枚举 `~/.*/skills` 的老习惯会把它当 harness，必须点名封堵。**负面清单内出现的指向 canonical 的链接计为违规项**——doctor 检出并列入收敛清单（需用户确认后摘除），不静默处理；
 - 插件缓存内部结构（`~/.claude/plugins/` 等）：不透明、不管辖，只登记；
 - hermes 策展体系：只观察。
 
@@ -291,7 +291,7 @@ lifecycle 机制（范例：superpowers × dsh，[D3][D4]）。
 | `link/unlink <skill>` | 手动维护入口（M3 降格后唯一） | 只补缺/只摘确认归属的软链。**语义警告**：unlink 只摘分发入口，**不构成卸载**（实体与 CLI 账本不动）；对 reads-canonical harness 物理无意义（入口在 canonical 本身，无链可摘）——把 unlink 当卸载用会留下实体孤儿 |
 | `reconcile <skill>` | 对照分发意图报告分歧 | 默认只报告不动作（M14）；用户确认后收敛 |
 | `adopt` | 厂商安装器装完后勘察落盘形态，归置或登记 | 执行前后快照 diff 注入点 |
-| `doctor` | 漂移检测 + 装后强制对账 | 链变副本、死链、账本漂移、外部写者改动、catalog 超龄；**对账通过才算安装完成** |
+| `doctor` | 漂移检测 + 装后强制对账 | 链变副本、死链、账本漂移、负面清单违规链、外部写者改动、catalog 超龄；**对账通过才算安装完成**。**drift 只报告不自动修复**——成因不可仅凭磁盘重建（半成品 update vs 手工同步无法区分），列出可能成因由用户确认后以官方通道对齐，禁止凭猜测动手 |
 | `upgrade` | 按通道 fan-out 到官方升级通道 | 仅非 CLI 通道；结束后 doctor 复验 |
 
 ---
@@ -324,6 +324,33 @@ inventory 暴露的四个关键事实：
 （CLI 快照不补链的实证）；browser-skill、skill-manager 在 `~/.claude/skills`、
 `~/.codex/skills`、`~/.dsh/skills` 等目录有手工绝对路径软链（其中 codex/dsh 的
 对 canonical 已原生可见，属冗余——M7/M13/D2）；软链相对/绝对风格混用。
+
+
+### 自举自检（done 标准第 6 条，2026-12-27 干跑结果）
+
+用本规范规则推演 skill-manager 自身的安装状态——规范管不了自己的安装即自杀。
+
+**事实取证**：
+- lockfile：commit `65911e9`（Initial），skillFolderHash `45efcd…`；
+- 实体：`~/.agents/skills/skill-manager`（非 git checkout），内容与上游 main HEAD
+  （`7f8dac4`）逐字节一致，但 sha1 与 lockfile 记录的 hash **不符**；
+- 分发：7 条软链，全部**绝对路径**（违反 M10 相对路径统一）；
+  其中 `~/.cc-switch/skills` 在负面清单内（违规项）、`~/.codex/skills` 冗余（M7）、
+  `~/.dsh/skills` 冗余（[D2]）、`~/.hermes/skills` 在授权闸内（未经确认）。
+
+**规范机制干跑结论**：
+1. doctor 漂移检测**应能检出**：账本 commit/hash 与实体实际内容不一致——
+   此类"实体已变、账本未动"的成因无法仅凭磁盘重建（可能是半成品的 update、
+   可能是手工同步），**规范裁决：如实报告为 drift，列出两种可能，由用户确认后
+   以官方通道（`skills update`）对齐，禁止凭猜测自动修复**；
+2. 分发对账（reconcile）输出四项违规/待决：绝对路径转相对（M10）、负面清单
+   违规链（待确认摘除）、冗余链（待 codex O1 + 用户确认）、hermes 授权闸
+   （首次确认流程）——全部属"报告+确认后执行"，无一可静默处理，符合 M14；
+3. 升级路由判定：channel=cli（lockfile 在册）→ 升级走 `skills update -g`，
+   不跨通道——但前提是 drift 先对齐，否则升级基线不可信。
+
+**自检结论**：规范机制能完整描述并处置自身的混乱状态，无盲区；
+但暴露一条文本缺口——**drift 的"不可自动修复"原则此前未写明**，已补入 doctor 契约。
 
 ### 六阶段
 
