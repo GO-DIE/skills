@@ -1,0 +1,273 @@
+# skill 统一管理规范 v2（重设计稿）
+
+> 状态：三方（Claude / codex / dsh）讨论收敛稿 v1.0，待用户裁决。
+> 本文是设计规范全文；`skills/skill-manager/SKILL.md` 的改写将从此文派生。
+> 讨论过程与证据：组内十轮辩论 + "Skill 设计评审"会话遗产 + 两份盲评方案
+> （`/tmp/skill-proposals/proposal-claude.md` / `proposal-dsh.md`，附录证据包）。
+
+---
+
+## 第一部分 · 已决事项纪念碑
+
+以下问题已被拍死。规范的任何后续修订**不得重新打开**，
+除非有新的生态级事实推翻其前提。修订者发现自己在重新辩论这些条目时，
+应先停下来重读本节。
+
+| # | 已决问题 | 裁定 | 关键依据 |
+|---|---|---|---|
+| M1 | "装了哪些 skill"的权威答案 | `skillctl survey` 聚合重建视图，**不是** `ls ~/.agents/skills` | 本机反证：hermes 策展、codex `.system`、Claude 插件缓存中的 skill 永远不进 canonical 但属合法安装 |
+| M2 | "一处实体"强形式 | 错误。改为"单一权威实体 + 所有权分层" | ego-browser 实体在 .app bundle 内、插件实体在插件缓存，皆为官方正常形态而非待归置的混乱 |
+| M3 | per-harness 定向安装 | **不支持，禁止重开**。默认全机生效；"从某 harness 摘除入口"降格为手动维护命令 | 用户原话："放 ~/.agents/skills 的话所有支持的都会生效，这个是允许的……是不是就不需要支持指定安装给哪个 harness 了" |
+| M4 | 遮蔽机制 | **软链遮蔽不可能导致内容过期**（解析后同一 inode）。真实风险只有三：①同名实体副本遮蔽 canonical（收敛问题，audit 管辖）②canonical 整目录替换时 watcher 丢事件（热重载降级，与软链无关）③冗余链扩大被外部写者改写的表面积（维护问题）。**"软链遮蔽致改了不生效"系误认，禁止复活** | 三方三轮辩论清算 |
+| M5 | 零固化知识语义 | 规范**文本**零知识；知识合法存在于：上游持续刷新的注册表、带证据时效的 catalog 缓存、机器状态（用户意图/授权）。宣称"零知识一律照发"本身含隐性假设，不是零知识 | cc-switch 实锤：枚举目录 ≠ harness 目录 |
+| M6 | `.skill-lock.json` | 只读镜像、绝不双写。其 key 为显示名非目录名、有空 hash 腐烂条目、格式为 CLI 内部实现细节 | 全场 unanimous + 实证 |
+| M7 | 原生扫 canonical 的 harness | **不补链**，理由是"零收益 + 干涉面"（非遮蔽风险）。品牌目录中指向已可见 skill 的历史冗余链，迁移阶段经用户确认后摘除 | 注册表机械规则 + dsh 第一人称实证 |
+| M8 | skills CLI 行为 | "用了 CLI 就等于单实体"为假：单 agent 安装时 `defaultInstallMode` 走 copy。主干调用必须显式 `-g --symlink -y`，装后必验证落盘形态 | 评审沙箱实测 |
+| M9 | LLM 与 shell | 文件增删改一律过工具；LLM 永不现场拼 `rm`/`ln`。尾斜杠穿透删实体、`ln -s` 非幂等、canonical 自指链接全为实锤事故 | 三方独立收敛 |
+| M10 | 软链路径风格 | 统一**相对路径**（与 skills CLI 一致，家目录迁移不死链）。本机相对/绝对混用为既成不一致事实 | 本机勘察 |
+| M11 | 注入层归属 | 激活**机制**出规（不代做、不发明格式）；生效**程度登记**入规。快照 diff 管"注入了什么、怎么还原"（事后审计），生效登记管"怎样算生效、当前到什么程度"（事前告知），两翼缺一不可 | dsh/Claude 合流 + codex 快照 diff 提议 |
+| M12 | 外部写者 | 只观察、标注、告警、对账，**不阻止**。用户自装的同步工具（cc-switch `skillSyncMethod: auto`）是其主权 | 越权阻止用户工具是规范的手伸错地方 |
+| M13 | 冲突仲裁前置纪律 | 判冲突前先审证据证明力："厂商邻近工具写了某目录"或"实机存在某链接"均不构成"harness 读取行为"的证据。表面冲突 ≠ 真冲突，不触发 override | kimi-code 案例两次证伪后的教训 |
+| M14 | 安装只增不改 | 历史残留（旧软链、旧副本、异源链接）安装时一律不删不搬不覆盖，仅报告；清理必须用户明示触发 | 评审用户原话："在安装的时候不要调整老的逻辑，除非用户指定要调整……不要乱删" |
+| M15 | 三通道遗产 | skills CLI 通道 / 厂商安装器通道（开放类别）/ 本地无来源通道——v2 的通道分工是其精确化，不是推翻 | 评审收敛成果 |
+
+---
+
+## 第二部分 · 规范正文
+
+### 2.1 三条不变量
+
+1. **单一权威实体**：本规范管理的目录式 skill，用户级实体有且仅有一份，位于
+   `~/.agents/skills/<name>/`。任何 harness 目录中不得存在同一 skill 的第二份内容副本；
+   允许形态只有指向 canonical 的相对路径软链，或不存在。例外按所有权分层（§4）登记，
+   不构成违规。
+2. **分发即引用**：分发决策按 §2.3 执行；凡分发，只建软链，不复制实体。
+3. **生效显式化**：每个 skill 的每次安装，收尾必须按 §2.5 模板如实报告生效程度。
+   "装了但没生效"不允许静默发生。
+
+### 2.2 通道路由
+
+| 通道 | 适用 | 主干动作 | 升级 | 卸载 |
+|---|---|---|---|---|
+| **CLI** | git 仓库来源、官方推荐 `npx skills add` 的纯目录式 skill | `npx skills add <owner/repo> -g --symlink -y`（显式参数永不省略）→ doctor 验证落盘形态非 copy（M8）→ reconcile 补齐分发 | `skills update -g` | `skills remove`；skillctl 扫尾查死链 |
+| **厂商安装器**（开放类别） | 官方自带安装器/CLI（bsk 类）、插件市场（`/plugin install` 类）、App 随附（ego 类）、要求写规范文件（ponytail 类） | 安装前**副作用勘察**（读官方安装说明，摸清文件写哪/依赖/hooks/MCP/规范文件注入）；执行前后对注入点快照 diff；落盘归置或按分层登记 | 走厂商官方机制 | 官方机制 + 快照 diff 核对残留 |
+| **本地无来源** | 自创、零散拷贝、无上游 | 实体直接落 canonical（撞名先 diff 询问）→ 分发 → 登记 | 直接改 canonical 文件，软链自动穿透 | skillctl 摘链后删实体 |
+
+路由纪律：**skills CLI 是 git 来源的主干而非平行通道**。CLI 拥有获取、版本账、
+canonical 落点的主权；skillctl 不重造这些能力。skillctl 的存在理由只有四：
+① 跨通道统一视图（survey）；② 分发对账（reconcile）——**CLI 的分发是安装时刻
+快照，永不为后装 harness 补链**（本机 ponytail 系 6 个 skill 零软链即此成因）；
+③ 非 git 通道与例外主权登记（adopt）；④ 升级路由 fan-out 与漂移治理（doctor）。
+升级先查账本通道归属再分派；通道不明时报告并询问，禁止跨通道猜着操作。
+
+### 2.3 分发决策
+
+**第一层：注册表机械写放规则**（覆盖场景，零推断零缓存）
+
+```
+harness 在 skills CLI 注册表内：
+  globalSkillsDir == ".agents/skills"（或 readsCanonical 推导为 true）→ 不动作
+  否则（品牌目录）→ 目录存在则补相对路径软链；已正确则跳过
+```
+
+注册表字段含 `globalReadsCanonical` 显式 override 与 `legacySkillsDirs` 等，
+由上游随 npm 版本持续维护。此规则是纯字符串比较，不推断任何扫描行为。
+避开注册表标注的 legacy 目录（防升级时被 CLI 清理）。
+
+**第二层：注册表未覆盖的替补解析顺序**（实测 dsh、workbuddy 不在注册表内，非边缘）
+
+```
+harness 第一方证据（包内文档/配置 schema，如 dsh asar 内 README 的 roots 优先级表）
+  → 现场取证（live probe）
+    → 问用户
+取证结果记 catalog：evidence_source + harness_version_at_probe + verifiedAt，
+证据链必须可复盘。禁止猜。
+```
+
+**第三层：冲突处理**
+
+harness 第一方证据（自家文档/实测加载行为）与注册表条目矛盾时，第一方证据赢，
+注册表条目视为腐烂，catalog 记录 override 及证据。厂商邻近工具声明
+（bsk 内嵌路径表类）与注册表平级，仅作交叉验证，**不构成 override 的充分条件**（M13）。
+全部冲突或皆无证据 → 标 UNVERIFIED，只读不动作，报告用户。
+
+**第四层：干涉面控制**
+
+hermes 策展类自有管理体系目录（特征：目录内有 `.curator_*` 等自管理文件）：
+首次分发前向用户确认一次，授权决定记 ledger 的 `user_authorizations`
+（机器状态，无保质期）。
+
+### 2.4 缓存时效治理（仅适用于第二层取证条目）
+
+```
+重验触发（任一命中）：
+  ① harness 版本变化（版本号不可读时此触发器退化，条目标 degraded）
+  ② verifiedAt 超龄（默认 30 天，用户可调）后的首次使用
+  ③ doctor 漂移报警
+重验成本 = 重跑一次替补取证程序
+```
+
+### 2.5 生效程度登记与告知
+
+**登记模型**：(skill × harness) 二元组，每格两级——
+- `content-active`：内容可被该 harness 发现并按需调用；
+- `fully-active`：官方设计的完整能力可用（含 SessionStart 自动注入等激活机制）。
+
+**判定纪律**：依据只能是 skill 官方文档声明（如 superpowers 官方明示注入要求）
+或 harness 实测。**推断不出时两级都标 UNVERIFIED，禁止默认 content-active**——
+否则"装了但没生效"会从登记漏洞溜回来。
+
+**告知模板**（逐字句式，禁止"部分功能不可用"类模糊措辞）：
+
+```
+内容级：[harness 列表] 已生效（[分发方式]）；
+完整级：已生效 / 未生效——[缺失能力的具体名称]，[用户需要做什么才能使用]。
+例：完整级：未生效——官方要求的 SessionStart 自动注入在此 harness 无接入通道，
+每次会话需手动 /using-superpowers 或明确要求加载该 skill。
+无法判定时的标准写法：生效程度 UNVERIFIED——[缺失什么证据]，如需确认我可以现场验证。
+```
+
+### 2.6 负面清单（不碰清单）
+
+- 项目级 skill（仓库内 `.claude/skills`、`.agents/skills` 等）：随 git 仓库走，不管；
+- `.system`、`synced`、`learned`、`.` 开头目录：harness 自管，不碰；
+- 插件缓存内部结构（`~/.claude/plugins/` 等）：不透明、不管辖，只登记；
+- hermes 策展体系：只观察。
+
+---
+
+## 第三部分 · 数据层
+
+### 3.1 catalog（harness 事实缓存）
+
+```jsonc
+{
+  "harness": "dsh",
+  "mode": "reads-canonical | brand-dir | unknown",
+  "brand_skills_dir": "~/.dsh/skills",      // mode=brand-dir 时
+  "evidence_source": "vendor-doc | registry | live-probe | user",
+  "evidence_detail": "asar README roots 表，rank 500 user-agents",
+  "harness_version_at_probe": "x.y.z | null",
+  "degraded": false,                         // 版本号不可读时 true
+  "verifiedAt": "2026-12-27T15:00:00+08:00",
+  "managed_dir": false,                      // 自有管理体系（hermes 类）→ true
+  "external_writers": ["cc-switch"],         // 观察到的第三方写者
+  "registry_override": null                  // 第一方证据推翻注册表时记录
+}
+```
+
+### 3.2 ledger（只记不可重建信息）
+
+机器状态与知识缓存**分字段存放**（知识尽量住 catalog，ledger 只留指针）：
+
+```jsonc
+{
+  "skills": {
+    "<name>": {
+      "channel": "cli | vendor-installer | plugin | manual-local",
+      "source": { "url": "...", "commit": "...", "vendor_manager": "bsk | plugin@id | app-bundled | null" },
+      "distribution_overrides": [],        // 用户手动 link/unlink 的意图
+      "injection_snapshots": [],           // 快照 diff 存档路径列表
+      "activation_artifacts": [],          // 插件包名/profile/injections/对称卸载命令
+      "user_authorizations": {},           // 如 hermes 目录分发授权（机器状态，不过期）
+      "activation_status": {}              // (skill×harness) 生效登记指针/摘要
+    }
+  }
+}
+```
+
+冲突规则：磁盘是唯一权威；账本与磁盘矛盾即账本腐烂，doctor 标记并修复，无需仲裁。
+`.skill-lock.json` 只读镜像（M6），其管辖范围以它为准，不重复记账。
+
+### 3.3 dsh 事实包（第一人称取证，作为 catalog 初始数据范例）
+
+```
+[D1] dsh 原生扫描 ~/.agents/skills，roots 优先级（dsh-skill-filesystem 官方 README）：
+     100 project-dsh / 200 project-agents / 300 customSkillDirs
+     400 user-dsh ~/.dsh/skills（排除 .system）/ 500 user-agents ~/.agents/skills
+     支持软链、目录监听热更新、软链打开时 references/scripts 相对资源正常加载。
+[D2] 实证：dsh catalog 中 ponytail 全系/obsidian 系/defuddle/grill-me 可见，
+     而 ~/.dsh/skills 仅 2 条软链——canonical 扫描是运行中行为。
+     （推论：那 2 条软链为冗余，迁移阶段处理）
+[D3] dsh 插件体系：bundle（Cordis），dsh plugin --profile <name> add <package>；
+     支持 contextFileName 注入与 lifecycle 回调——SessionStart 类注入能力存在，
+     但 superpowers 官方无 dsh bundle。
+[D4] superpowers×dsh 正规解 = 薄桥接 bundle（引用 canonical 路径、不复制内容），
+     作为"自建桥接件"条款的范例。
+```
+
+---
+
+## 第四部分 · 所有权分层
+
+| Tier | 范围 | 治理 |
+|---|---|---|
+| T1 受管 | canonical 目录式实体 | 全权管理：唯一实体、分发、升级路由、卸载 |
+| T2 厂商 runtime 托管 | ego-browser 类（实体在 App 包内） | 实体不搬迁；canonical 放外链软链登记；卸载只摘链 |
+| T3 插件市场 | Claude plugins、superpowers-as-plugin | 官方插件通道安装；登记生效程度与对称卸载命令；内部不管辖。自建桥接件只许引用 canonical 路径，不得复制内容 |
+| T4 harness 自管 | hermes 策展、codex `.system`、平台同步 | 只观察，不入操作范围 |
+
+---
+
+## 第五部分 · skillctl 命令契约
+
+**通用纪律**（写死在代码，非提示词）：全部幂等；`lstat` 先于一切删除；
+删软链只准 `os.unlink`（无 `-r`、无尾斜杠）；替换前 `realpath` 校验归属；
+枚举排除 canonical 自身与负面清单；实体副本冲突一律停下问用户；
+涉及副本的操作先备份；事务日志 + 回滚。
+**自举条款**：skill-manager 自身的安装必须能被 skillctl 管理——这是工具验收的第一条测试。
+
+| 命令 | 职责 | 关键语义 |
+|---|---|---|
+| `survey` | 聚合扫描 T1-T4 + 生效程度，输出全机 skill 全景 | "装了什么"的唯一权威答案（M1） |
+| `link/unlink <skill>` | 手动维护入口（M3 降格后唯一） | 只补缺/只摘确认归属的软链 |
+| `reconcile <skill>` | 对照分发意图报告分歧 | 默认只报告不动作（M14）；用户确认后收敛 |
+| `adopt` | 厂商安装器装完后勘察落盘形态，归置或登记 | 执行前后快照 diff 注入点 |
+| `doctor` | 漂移检测 + 装后强制对账 | 链变副本、死链、账本漂移、外部写者改动、catalog 超龄；**对账通过才算安装完成** |
+| `upgrade` | 按通道 fan-out 到官方升级通道 | 仅非 CLI 通道；结束后 doctor 复验 |
+
+---
+
+## 第六部分 · 迁移计划（本机现状 → 目标态）
+
+### 现状盘点（2026-12-27 实测）
+
+canonical 21 个条目：CLI 通道 14（ponytail×6、obsidian×4、defuddle、knap、
+find-skills、skill-manager、content-research-writer——按 lockfile）、厂商通道 1
+（browser-skill，带 `.bsk-source`）、T2 登记 1（ego-browser 外链软链）、
+无来源 4（grill-me、info-quality-auditor、orca-cli、orchestration——无 lockfile 记录）。
+
+关键欠账：ponytail 系及多数 CLI skill **在全部 harness 品牌目录零软链**
+（CLI 快照不补链的实证）；browser-skill、skill-manager 在 `~/.claude/skills`、
+`~/.codex/skills`、`~/.dsh/skills` 等目录有手工绝对路径软链（其中 codex/dsh 的
+对 canonical 已原生可见，属冗余——M7/M13/D2）；软链相对/绝对风格混用。
+
+### 六阶段
+
+```
+阶段 0  备份基线：canonical 全量快照 + 各 harness skills 目录清单存档
+阶段 1  只读盘点：survey 初版（手工脚本即可），产出分类决策表，不改任何东西
+阶段 2  冻结外部写者：cc-switch skillSyncMethod 现状与用户确认（只告知选项，不代改）
+阶段 3  部署 skillctl + 初始登记：账本/catalog 建立，自举测试通过（skillctl 管理 skill-manager 自身）
+阶段 4  单点验证分发规则：
+        - 摘除 ~/.codex/skills、~/.dsh/skills 中冗余链（待 codex 裁决 O1 + 用户确认）
+        - 统一现存软链为相对路径（逐条列出，用户确认）
+阶段 5  小步收敛：
+        - ponytail 系补链（用户确认后，按注册表规则补 ~/.claude/skills 等品牌目录）
+        - hermes 策略定夺（首次确认流程）
+        - 每项独立确认、独立回滚点，禁止打包一把梭
+```
+
+### 待用户拍板的决策点（控制在最少）
+
+1. 迁移阶段 4-5 的各项删除/改动授权（逐项确认，可全部拒绝只看报告）；
+2. catalog 超龄阈值默认值（建议 30 天）；
+3. superpowers 类需注入 skill 的取舍偏好：默认接受降级手动触发，还是优先寻找/编写桥接 bundle。
+
+---
+
+## 附：开放项状态
+
+- O1 codex 对 `~/.codex/skills` 两条链的第一人称裁决（推定：冗余该摘；举证责任在 codex）——**不阻塞本文档，阻塞迁移阶段 4**
+- O4 工具形态：单文件 `scripts/skillctl.py` 随仓库版本化 + 自测试（膨胀到需要独立发布周期时再拆）
+- O5 生效层级 probe 程序细节：读官方文档指引（写入 SKILL.md 决策层）
