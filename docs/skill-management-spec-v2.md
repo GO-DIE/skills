@@ -139,31 +139,58 @@ hermes 策展类自有管理体系目录（特征：目录内有 `.curator_*` �
 
 ### 2.5 生效程度登记与告知
 
-**登记模型**：(skill × harness) 二元组，每格两级——
-- `content-active`：内容可被该 harness 发现并按需调用；
-- `fully-active`：官方设计的完整能力可用（含 SessionStart 自动注入等激活机制）。
+**登记模型**：(skill × harness) 二元组，每格两级：
 
-**判定纪律**：依据只能是 skill 官方文档声明（如 superpowers 官方明示注入要求）
-或 harness 实测。**推断不出时两级分别标注 `UNVERIFIED(缺什么证据)`，禁止默认
-content-active，禁止使用"应该可用""大概率生效"类措辞**——否则"装了但没生效"
-会从登记漏洞溜回来。
+| 级别 | 含义 | 典型判据 |
+|---|---|---|
+| `content-active` | skill 内容可被该 harness 发现并调用（目录扫描可见） | harness 读取路径覆盖该 skill 实体/引用所在位置 |
+| `fully-active` | skill 官方设计的完整能力可用（含自动注入、hooks、lifecycle） | skill 官方文档声明的激活机制在该 harness 存在且已接通 |
 
-**告知模板**（逐字句式，禁止"部分功能不可用"类模糊措辞）：
+**判定证据分级**（与 §2.3 证据层级同构）：
+1. skill 官方文档声明（如 superpowers `docs/porting-to-a-new-harness.md` 明示
+   SessionStart 注入为硬性门槛）——第一方，决定性；
+2. harness 第一方机制勘察（如 dsh bundle 体系存在 lifecycle 注入能力 [D3]）——第一方；
+3. 实测运行行为（如 dsh 会话 catalog 实证 canonical 扫描 [D2]）——第一方级实测；
+4. 推断不出 → **两级分别标 `UNVERIFIED(缺少<证据类型>，建议<取证动作>)`**，
+   禁止默认 content-active，禁止"应该可用""大概率生效"类措辞——
+   否则"装了但没生效"会从登记漏洞溜回来。
+
+**告知模板（逐字句式）**：安装/升级报告收尾必须包含逐条 (skill × harness) 陈述：
 
 ```
-内容级：[harness 列表] 已生效（[分发方式]）；
-完整级：已生效 / 未生效——[缺失能力的具体名称]，[用户需要做什么才能使用]。
-例：完整级：未生效——官方要求的 SessionStart 自动注入在此 harness 无接入通道，
-每次会话需手动 /using-superpowers 或明确要求加载该 skill。
-无法判定时的标准写法：生效程度 UNVERIFIED——[缺失什么证据]，如需确认我可以现场验证。
+内容级：<harness 列表> 已生效 / 未生效(<原因>) / UNVERIFIED(<缺什么证据>)。
+完整级：<同上>；未生效时必须写明缺失的具体能力与用户可操作后果，
+句式："官方要求的 <机制名> 在此 harness 无接入通道，每次会话需手动 <具体操作>"。
 ```
+
+禁止措辞清单：「部分功能不可用」「可能不完整」「基本可用」——一律改写为
+具体能力名 + 具体操作。
 
 **生效验证的边界（诚实声明）**：doctor 的对账是文件层对账，**本规范不承诺验证
-"skill 在 harness 运行时实际可见"**。生效登记的依据限于：skill 官方文档声明、
-harness 机制的第一方证据（如 dsh roots 优先级表）、以及 harness 暴露的**可查询
-运行时 catalog**（若该 harness 提供，probe 结果属第一方行为证据）。除此之外不做
-运行时注入验证的假装——"文件层正确"与"运行时生效"之间的残余风险如实标注，
-不掩盖。
+"skill 在 harness 运行时实际可见"**。生效登记的依据限于上述证据分级——包括
+harness 暴露的**可查询运行时 catalog**（若该 harness 提供，probe 结果属第一方
+行为证据）。除此之外不做运行时验证的假装——"文件层正确"与"运行时生效"之间的
+残余风险如实标注，不掩盖。
+
+### 2.5+ 桥接件规范（自建激活桥接件的硬性约束）
+
+适用场景：skill 官方未提供某 harness 的激活接入，但该 harness 具备插件/
+lifecycle 机制（范例：superpowers × dsh，[D3][D4]）。
+
+1. **只引用不复制**：桥接件内禁止出现 skill 内容副本，注入文本只允许引用
+   canonical 绝对路径。违反此条 = 制造第二份实体，违反不变量 1。
+2. **走 harness 官方插件机制**（dsh 即 `dsh plugin --profile <name> add <pkg>` [D3]）。
+   **红线切割（重要）**：禁止的是**我们手工改写**全局 AGENTS.md/CLAUDE.md 等用户
+   规范文件来硬凑激活效果（superpowers 官方红线，规范继承）；但**厂商官方机制
+   本身就是写规范文件的**（ponytail 类），其官方安装器按官方方式执行是合法路径——
+   区别在"谁写、按谁的格式"：厂商写、按厂商格式（厂商卸载器才认得回），
+   我们只做事前告知、快照 diff 护送、卸载核对，不代写不发明格式。
+3. **登记入账**：`activation_artifacts` 记录 package、profile、installer 命令、
+   injections 声明、removal 对称命令——**缺 removal 字段的桥接件不得安装**。
+4. **快照 diff 护送**：安装前后对已知注入点做 diff 入账（点审计），卸载时凭账核对
+   官方卸载是否清净，残留证据摆给用户人工决定。
+5. **降级路径**：harness 无任何插件/注入机制时，唯一合法路径是如实降级——
+   按 §2.5 模板报告 fully-active 未生效及手动操作方式，**禁止静默半残安装**。
 
 ### 2.6 负面清单（不碰清单）
 
@@ -244,7 +271,7 @@ harness 机制的第一方证据（如 dsh roots 优先级表）、以及 harnes
 | Tier | 范围 | 治理 |
 |---|---|---|
 | T1 受管 | canonical 目录式实体 | 全权管理：唯一实体、分发、升级路由、卸载 |
-| T2 厂商 runtime 托管 | ego-browser 类（实体在 App 包内） | 实体不搬迁；canonical 放外链软链登记；卸载只摘链 |
+| T2 厂商 runtime 托管 | ego-browser 类（实体在 App 包内） | 实体不搬迁；canonical 放外链软链登记；卸载只摘链。**链法规则**：harness 目录的引用必须指向 canonical（汇聚点），禁止直链厂商路径绕过 canonical——否则 canonical 失去"全机唯一汇聚入口"意义，盘点与卸载对不上账 |
 | T3 插件市场 | Claude plugins、superpowers-as-plugin | 官方插件通道安装；登记生效程度与对称卸载命令；内部不管辖。自建桥接件只许引用 canonical 路径，不得复制内容 |
 | T4 harness 自管 | hermes 策展、codex `.system`、平台同步 | 只观察：**survey 盘点必须列入**（标注 tier=T4），除此之外零操作 |
 
@@ -271,12 +298,27 @@ harness 机制的第一方证据（如 dsh roots 优先级表）、以及 harnes
 
 ## 第六部分 · 迁移计划（本机现状 → 目标态）
 
-### 现状盘点（2026-12-27 实测）
+### 现状盘点（2026-12-27 实测 + inventory worker 核验）
 
-canonical 21 个条目：CLI 通道 14（ponytail×6、obsidian×4、defuddle、knap、
-find-skills、skill-manager、content-research-writer——按 lockfile）、厂商通道 1
-（browser-skill，带 `.bsk-source`）、T2 登记 1（ego-browser 外链软链）、
-无来源 4（grill-me、info-quality-auditor、orca-cli、orchestration——无 lockfile 记录）。
+canonical 条目归属（inventory worker 全量核验版，修正初判）：**T1 受管 14**
+（CLI 通道）、**T2 厂商/渠道 4**（browser-skill 带 `.bsk-source`、ego-browser
+外链软链、orca-cli、orchestration——后两者实为 orca 渠道附属而非无来源）、
+**unknown 2**（grill-me、info-quality-auditor——待用户确认来源后定通道）。
+
+inventory 暴露的四个关键事实：
+
+1. **账本腐烂活例**：skill-manager 的 lockfile commit 停在 Initial commit，
+   但实体内容已是 main HEAD——升级账本与实际状态有口径缝隙，
+   是 doctor 漂移检测的第一个真实测试用例；
+2. **CLI 分发从未在本机生效的铁证**：lastSelectedAgents 12 家与本机 8 个目录
+   **零重合**，本机现存分发全部为手工/其他工具所为——reconcile 从第一天起
+   就必须挑大梁，不是锦上添花；
+3. **key ≠ dirname 不能假设**：content-research-writer 的 lockfile key（显示名）、
+   skillPath（content-writer）、目录名三方互不一致——adopt/survey 的归属判定
+   必须显式处理三方命名映射；
+4. **ego-browser 双跳绕过 canonical**：claude/hermes/workbuddy 的链接直链厂商路径
+   （`~/.local/share/ego/ego-skills`）不经过 canonical——canonical 里的同名外链
+   形同虚设。
 
 关键欠账：ponytail 系及多数 CLI skill **在全部 harness 品牌目录零软链**
 （CLI 快照不补链的实证）；browser-skill、skill-manager 在 `~/.claude/skills`、
@@ -295,6 +337,8 @@ find-skills、skill-manager、content-research-writer——按 lockfile）、厂
         - 统一现存软链为相对路径（逐条列出，用户确认）
 阶段 5  小步收敛：
         - ponytail 系补链（用户确认后，按注册表规则补 ~/.claude/skills 等品牌目录）
+        - ego-browser 直链收敛：claude/hermes/workbuddy 的直链厂商路径引用
+          改指 canonical（汇聚点规则，先验证 harness 经双层软链解析无碍）
         - hermes 策略定夺（首次确认流程）
         - 每项独立确认、独立回滚点，禁止打包一把梭
 ```
