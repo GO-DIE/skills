@@ -56,12 +56,12 @@
 | 谁 | 额外操作 | 处置（三行以内） |
 |---|---|---|
 | ponytail 系（6 个） | **目录形态本身干净**——它不往全局规范文件塞东西；塞提示词的是它的插件安装方式（`/plugin install`） | 当前以目录式装，无额外操作。若哪天改用插件形态装，装前把 `~/.agents/AGENTS.md` 复制一份留着，卸载时对照恢复 |
-| superpowers 类 | 是插件不是纯 skill：内含 hooks + 会话自动注入，官方明确说纯文件接入"装了也不会自动生效" | 要用就走 harness 官方插件机制装/卸，不归本规范管。别拆它的文件塞进 canonical——拆了就是个不会自动触发的残版 |
-| browser-skill | 自带 bsk 安装器，实体旁有 `.bsk-source` 哈希账 | 实体已在 canonical（合规），但**别手改它的文件**——改了 bsk 升级会乱。升级卸载都走 bsk |
+| superpowers 类 | 是插件不是纯 skill：内含 hooks + 会话自动注入（SessionStart 每会话注入），官方明确说纯文件接入"装了也不会自动生效"；插件缓存可能多版本并存 | 要用就走 harness 官方插件机制装/卸，不归本规范管。别拆它的文件塞进 canonical——拆了就是个不会自动触发的残版。卸载后瞄一眼插件缓存，旧版本目录可能要手动清 |
+| browser-skill | 自带 bsk 安装器，实体旁有 `.bsk-source` 哈希账；bsk `--mcp` 可能改写过 claude/codex/cursor 的 MCP 配置（未验证是否执行过）；**bsk 没有卸载命令** | 实体已在 canonical（合规），但**别手改它的文件**——改了 bsk 升级会乱。升级走 bsk；卸载是手工活：停 daemon、删实体、清各 harness 的链、如有 MCP 配置改动需回滚 |
 | ego-browser | 实体捆在 ego App 包内，随 App 升级 | canonical 里是一条外链软链指着它，这是正确形态，不动。随 App 升级卸载 |
 | orca-cli / orchestration | Orca 产品随附说明书 | 当系统自带，不碰 |
 | hermes | 自带策展体系，目录嵌套分类，还混有副本实体 | 独立生态，划界：不往它目录里塞链，不动它内容 |
-| cc-switch | 第三方同步器，`skillSyncMethod: auto` 会自动写 skill 目录 | 不碰它。心智备忘：以后在 skill 目录看到莫名多出来的文件，先怀疑是它同步的，不是我们装错了 |
+| cc-switch | 第三方同步器，`skillSyncMethod: auto`；**唯一未验证的主动写入风险**：sync 方向不明，会不会把 harness 目录里的软链替换成副本未知 | 不碰它，它是用户的工具。但建议用户拍板一次：查清它的同步行为，或直接关掉 skill 同步。看到莫名多出的文件先怀疑它 |
 
 **遇到新例外的固定流程**（就三步）：装之前读一遍它的官方安装说明 →
 它要求做 skill 目录之外的事（写全局文件/装插件/跑安装器）就如实告诉用户
