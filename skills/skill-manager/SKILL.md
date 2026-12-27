@@ -7,7 +7,7 @@ description: Install, upgrade and uninstall agent skills on this machine without
 
 skill 分两类,先分类再动手:
 
-- **纯目录式**:一个含 SKILL.md 的文件夹,没有别的机关。占大多数,走下文的五条纪律。
+- **纯目录式**:以 SKILL.md 为入口的被动文件包(常带 references 等附件目录,这是常态不是机关),没有任何自身机制——不会自己运行、不往别处写东西。占大多数,走下文的五条纪律。
 - **有额外操作/官方管家类**:带安装器、是插件、或会往 skill 目录之外写东西。走"例外处置"一节,别套主线。
 
 ## 主线五条纪律(纯目录式)
