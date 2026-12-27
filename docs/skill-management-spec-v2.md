@@ -47,9 +47,18 @@
 
 ### 2.2 通道路由
 
+> **`-y` 语义实证**（skills CLI v1.12.2 源码级取证，取代评审时期的 `-a` 显式指定方案）：
+> `-y` 模式下 CLI 自动选择**检测到的已安装 harness** + universal 组（共享 canonical，
+> 无扩散成本）；`lastSelectedAgents` 仅用于交互模式下的预选高亮，**不参与 `-y` 的
+> 目标解析**——评审时期担心的"按漂移的历史清单分发"不存在。注意两条边界：
+> ① 零检测结果 + `-y` → 目标为全部 allowed agents（噪音但无害：非 explicit 不创建
+> 缺失目录）；② 显式 `-a` 会**创建不存在的 harness 目录**（`createMissingAgentRoot`
+> 对 explicit 为真）——所以 v2 契约是**`-y` 不搭配 `-a`**，分发对齐全部由
+> 装后 reconcile 按 catalog 规则完成，这比让 CLI 猜目标更可控。
+
 | 通道 | 适用 | 主干动作 | 升级 | 卸载 |
 |---|---|---|---|---|
-| **CLI** | git 仓库来源、官方推荐 `npx skills add` 的纯目录式 skill | `npx skills add <owner/repo> -g --symlink -y`（显式参数永不省略）→ doctor 验证落盘形态非 copy（M8）→ reconcile 补齐分发 | `skills update -g` | `skills remove`；skillctl 扫尾查死链 |
+| **CLI** | git 仓库来源、官方推荐 `npx skills add` 的纯目录式 skill | `npx skills add <owner/repo> -g --symlink -y` → doctor 验证落盘形态非 copy（M8）→ reconcile 对齐 catalog | `skills update -g` | `skills remove`；skillctl 扫尾查死链 |
 | **厂商安装器**（开放类别） | 官方自带安装器/CLI（bsk 类）、插件市场（`/plugin install` 类）、App 随附（ego 类）、要求写规范文件（ponytail 类） | 安装前**副作用勘察**（读官方安装说明，摸清文件写哪/依赖/hooks/MCP/规范文件注入）；执行前后对注入点快照 diff；落盘归置或按分层登记 | 走厂商官方机制 | 官方机制 + 快照 diff 核对残留 |
 | **本地无来源** | 自创、零散拷贝、无上游 | 实体直接落 canonical（撞名先 diff 询问）→ 分发 → 登记 | 直接改 canonical 文件，软链自动穿透 | skillctl 摘链后删实体 |
 
@@ -105,6 +114,19 @@ hermes 策展类自有管理体系目录（特征：目录内有 `.curator_*` �
 首次分发前向用户确认一次，授权决定记 ledger 的 `user_authorizations`
 （机器状态，无保质期）。
 
+**分发目标的精确定义**（存在性过滤的完整语义）：
+
+```
+分发目标 = 注册表覆盖（或替补取证确认）
+         ∩ 品牌目录已存在于磁盘
+         ∩ 不在负面清单（§2.6）
+         ∩ 非 canonical 路径 harness（机械规则零动作）
+         ∩ (managed_dir=true → 已获用户授权)
+```
+
+过滤顺序即上表顺序：先机械规则排除零动作 harness，再过滤不存在与负面清单，
+最后过授权闸。目录不存在**不创建**（创建权只属于用户显式要求的场景）。
+
 ### 2.4 缓存时效治理（仅适用于第二层取证条目）
 
 ```
@@ -122,8 +144,9 @@ hermes 策展类自有管理体系目录（特征：目录内有 `.curator_*` �
 - `fully-active`：官方设计的完整能力可用（含 SessionStart 自动注入等激活机制）。
 
 **判定纪律**：依据只能是 skill 官方文档声明（如 superpowers 官方明示注入要求）
-或 harness 实测。**推断不出时两级都标 UNVERIFIED，禁止默认 content-active**——
-否则"装了但没生效"会从登记漏洞溜回来。
+或 harness 实测。**推断不出时两级分别标注 `UNVERIFIED(缺什么证据)`，禁止默认
+content-active，禁止使用"应该可用""大概率生效"类措辞**——否则"装了但没生效"
+会从登记漏洞溜回来。
 
 **告知模板**（逐字句式，禁止"部分功能不可用"类模糊措辞）：
 
@@ -135,10 +158,18 @@ hermes 策展类自有管理体系目录（特征：目录内有 `.curator_*` �
 无法判定时的标准写法：生效程度 UNVERIFIED——[缺失什么证据]，如需确认我可以现场验证。
 ```
 
+**生效验证的边界（诚实声明）**：doctor 的对账是文件层对账，**本规范不承诺验证
+"skill 在 harness 运行时实际可见"**。生效登记的依据限于：skill 官方文档声明、
+harness 机制的第一方证据（如 dsh roots 优先级表）、以及 harness 暴露的**可查询
+运行时 catalog**（若该 harness 提供，probe 结果属第一方行为证据）。除此之外不做
+运行时注入验证的假装——"文件层正确"与"运行时生效"之间的残余风险如实标注，
+不掩盖。
+
 ### 2.6 负面清单（不碰清单）
 
 - 项目级 skill（仓库内 `.claude/skills`、`.agents/skills` 等）：随 git 仓库走，不管；
 - `.system`、`synced`、`learned`、`.` 开头目录：harness 自管，不碰；
+- **`.cc-switch/skills`（及其他已识别为非 harness 的第三方同步器目录）：不是分发目标，永不写入**——它是实锤的同步器工作目录（M5/M12 的论据来源），枚举 `~/.*/skills` 的老习惯会把它当 harness，必须点名封堵；
 - 插件缓存内部结构（`~/.claude/plugins/` 等）：不透明、不管辖，只登记；
 - hermes 策展体系：只观察。
 
@@ -153,7 +184,9 @@ hermes 策展类自有管理体系目录（特征：目录内有 `.curator_*` �
   "harness": "dsh",
   "mode": "reads-canonical | brand-dir | unknown",
   "brand_skills_dir": "~/.dsh/skills",      // mode=brand-dir 时
-  "evidence_source": "vendor-doc | registry | live-probe | user",
+  "evidence_source": "vendor-doc | registry | live-probe | install-trace | user",
+  // live-probe = 行为探测（实测加载/运行时 catalog 查询），第一方级证明力
+  // install-trace = 写入痕迹（历史安装留下的文件/链接），仅佐证不作裁定（M13 教案）
   "evidence_detail": "asar README roots 表，rank 500 user-agents",
   "harness_version_at_probe": "x.y.z | null",
   "degraded": false,                         // 版本号不可读时 true
@@ -213,7 +246,7 @@ hermes 策展类自有管理体系目录（特征：目录内有 `.curator_*` �
 | T1 受管 | canonical 目录式实体 | 全权管理：唯一实体、分发、升级路由、卸载 |
 | T2 厂商 runtime 托管 | ego-browser 类（实体在 App 包内） | 实体不搬迁；canonical 放外链软链登记；卸载只摘链 |
 | T3 插件市场 | Claude plugins、superpowers-as-plugin | 官方插件通道安装；登记生效程度与对称卸载命令；内部不管辖。自建桥接件只许引用 canonical 路径，不得复制内容 |
-| T4 harness 自管 | hermes 策展、codex `.system`、平台同步 | 只观察，不入操作范围 |
+| T4 harness 自管 | hermes 策展、codex `.system`、平台同步 | 只观察：**survey 盘点必须列入**（标注 tier=T4），除此之外零操作 |
 
 ---
 
@@ -227,8 +260,8 @@ hermes 策展类自有管理体系目录（特征：目录内有 `.curator_*` �
 
 | 命令 | 职责 | 关键语义 |
 |---|---|---|
-| `survey` | 聚合扫描 T1-T4 + 生效程度，输出全机 skill 全景 | "装了什么"的唯一权威答案（M1） |
-| `link/unlink <skill>` | 手动维护入口（M3 降格后唯一） | 只补缺/只摘确认归属的软链 |
+| `survey` | 聚合扫描 T1-T4 + 生效程度，输出全机 skill 全景 | "装了什么"的唯一权威答案（M1）。**人机双模输出**：默认人类可读表，`--json` 输出结构化机器模式（tier/channel/链路矩阵/生效登记）——LLM agent 是主要消费者，输出格式不定则漂移从输出层重新渗入 |
+| `link/unlink <skill>` | 手动维护入口（M3 降格后唯一） | 只补缺/只摘确认归属的软链。**语义警告**：unlink 只摘分发入口，**不构成卸载**（实体与 CLI 账本不动）；对 reads-canonical harness 物理无意义（入口在 canonical 本身，无链可摘）——把 unlink 当卸载用会留下实体孤儿 |
 | `reconcile <skill>` | 对照分发意图报告分歧 | 默认只报告不动作（M14）；用户确认后收敛 |
 | `adopt` | 厂商安装器装完后勘察落盘形态，归置或登记 | 执行前后快照 diff 注入点 |
 | `doctor` | 漂移检测 + 装后强制对账 | 链变副本、死链、账本漂移、外部写者改动、catalog 超龄；**对账通过才算安装完成** |
