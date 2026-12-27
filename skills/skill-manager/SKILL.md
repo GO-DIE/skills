@@ -14,7 +14,7 @@ skill 分两类,先分类再动手:
 
 1. **统一落点**:实体只放 `~/.agents/skills/<name>/`,全机只此一份。任何 harness 目录里出现的只能是软链,不能是第二份实体。
 2. **安装用 CLI**:有 git 仓库来源的一律 `npx skills add <owner/repo> -g --symlink`。必须显式 `--symlink`——单 agent 模式下 CLI 默认走 copy,会产生第二份实体。装完瞄一眼实体是不是真在 `~/.agents/skills/`。
-3. **装完顺手补链**:对有 skills 目录又不原生读 canonical 的 harness(典型 `~/.claude/skills`),缺哪条补哪条,三十秒,别省。原生读 `~/.agents/skills` 的(codex、dsh 等)不补。多补无害。别徒手敲 `ln -s`(自指、建进目录内部都是实测事故),用这段护栏脚本:
+3. **缺链才补链**:CLI 安装时会自动给**检测到的** harness 建链——这是正常路径,不用管。需要手工补的只有三种情况:① 装完发现某个 harness 里没有(安装时没检测到它,比如 npx 环境、或 harness 是后装的);② 非 CLI 来源的 skill;③ 历史遗留缺链。检查方法:看一眼该 harness 的 skills 目录里有没有这个名字,十秒钟。补链时别徒手敲 `ln -s`(自指、建进目录内部都是实测事故),用这段幂等护栏脚本:
 
 ```bash
 # 用法: bash 补链.sh <skill名>  —— 幂等,跑多少次都一样
