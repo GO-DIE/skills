@@ -306,7 +306,8 @@ canonical**——否则 canonical 失去"全机唯一汇聚入口"意义，surve
 ### 现状盘点（2026-12-27 实测 + inventory worker 核验）
 
 canonical 共 21 条目，归属（inventory worker 核验 + tier 正交修正版）：
-**T1 规范全权 15**（CLI 通道，lockfile 在册）、**T2 厂商生命周期-canonical 内 3**
+**T1 规范全权 15**（CLI 通道，lockfile 在册 15 条——Content Research Writer、
+defuddle、find-skills、json-canvas、knap、obsidian×4、ponytail×6、skill-manager）、**T2 厂商生命周期-canonical 内 3**
 （browser-skill 带 `.bsk-source`；orca-cli、orchestration 为 orca 产品随附——
 `~/.agents/.orca-skill-digests/` 机制痕迹在册，**非 manual-local**：手工改它们
 会被 orca 升级整体覆盖，升级路由必须走 orca 渠道）、**T2 厂商生命周期-外部 1**
