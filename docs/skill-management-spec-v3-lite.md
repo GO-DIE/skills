@@ -9,8 +9,9 @@
 目录式 skill = 一个含 SKILL.md 的文件夹，没有别的机关。这类根本不需要"管理系统"：
 
 1. **统一落点**：实体只放 `~/.agents/skills/<name>/`，全机只此一份。
-   这就是"删一个地方就行"的实现——卸载时删这一个目录，再清掉各 harness
-   目录里变成死链的软链，结束。
+   这就是"删一个地方就行"的实现——卸载时先在各 harness 目录里摘掉
+   指向它的软链，再删这一个目录，结束（顺序不能反：先摘链再删实体，
+   任何中断点都是干净的；先删实体会留一地死链）。
 2. **安装**：有 git 仓库来源的一律 `npx skills add <owner/repo> -g --symlink`。
    skills CLI 天生就是"实体进 canonical + 各 harness 目录放软链"的形态，
    不需要任何二次归置。唯二纪律：① 必须显式 `--symlink`（单 agent 模式下
@@ -19,9 +20,24 @@
    要么靠软链。**每次装完顺手补一次链**（三十秒，别省成"以后发现再补"——
    ponytail 系曾因此在 Claude 里隐身数月无人发现："靠发现"等于"不发现"）：
    对有 skills 目录又不原生读 canonical 的 harness（典型 `~/.claude/skills`），
-   缺哪条补哪条：`ln -s ../../.agents/skills/<name> ~/.<x>/skills/<name>`。
-   多补无害（读到的都是同一份内容），原生读 canonical 的不补。
+   缺哪条补哪条。多补无害（读到的都是同一份内容），原生读 canonical 的不补。
    **不做分发对齐体系，不盘点，不审计**——补链是安装动作的一步，不是系统。
+   但别徒手敲 `ln -s`（自指、建进目录内部都是实测事故），用这段护栏脚本：
+
+   ```bash
+   # 用法: bash 补链.sh <skill名>  —— 幂等，跑多少次都一样
+   name="$1"; entity="$HOME/.agents/skills/$name"
+   [ -d "$entity" ] || { echo "实体不存在: $entity"; exit 1; }
+   for dir in "$HOME"/.claude/skills; do   # 要覆盖更多 harness 就往这行加目录
+     [ -d "$dir" ] || continue
+     link="$dir/$name"
+     if [ -L "$link" ]; then continue; fi          # 已有链则跳过(幂等)
+     if [ -e "$link" ]; then echo "冲突: $link 已存在实体, 人工处理"; continue; fi
+     ( cd "$dir" && ln -s "../../.agents/skills/$name" "$name" )
+   done
+   ```
+   注意脚本只在目标目录已存在时操作、不创建新目录、遇实体冲突停下来报告——
+   这三个护栏就是它比手敲命令强的地方。
 4. **升级卸载**：`skills update` / `skills remove`（CLI 装的）；
    本地无来源的直接改文件/删目录。harness 行为知识由 CLI 注册表在上游维护，
    本地不建任何表——harness 变了，最多表现为某个 harness 里 skill 不见了，
