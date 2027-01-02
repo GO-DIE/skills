@@ -8,7 +8,7 @@ each skill lives in `skills/<name>/` with a `SKILL.md`.
 | skill | description |
 |---|---|
 | [skill-manager](skills/skill-manager/SKILL.md) | Management standard for the full lifecycle of agent skills on a machine — one canonical entity in `~/.agents/skills`, symlink references into harness skill directories, official install channels respected, zero self-maintained harness knowledge. Ships two helper scripts: a read-only doctor (spot dead links, duplicate copies, unmanaged strays) and an idempotent repair (build/fix symlinks, never overwrites a real directory). |
-| [tool-onboarding-coach](skills/tool-onboarding-coach/SKILL.md) | Coach for judging and adopting a new developer tool in 2 days, reaching productivity-oriented hands-on proficiency — evidence-ledger discipline against AI hallucination, Day-1 decision memo with falsifiable conditions, Day-2 hands-on drill with acceptance gates; interactive intake, auto-generates micro-tasks when the user has none. |
+| [tech-scan](skills/tech-scan/SKILL.md) | Evidence-tiered snapshot documentation for newly encountered AI objects (models, frameworks, tools, platforms, protocols, plugins, datasets) — pure public-source research with zero hands-on installation. Unified nine-section skeleton with per-type transformation modules, official-vs-community layered writing, four-tier evidence labeling (verified / vendor claim / community / unverifiable), equal-depth competitor verification, explicit when-to-use / when-to-avoid verdicts. |
 
 ## Install
 
